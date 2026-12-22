@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>PRINCEBUILT QUIZ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#0b2a1a;--card:#12391f;--tx:#f6f1e7;--mut:#b8c9b9;--ac:#e63946;--ok:#2fbf71;--bad:#ff6b6b}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;padding:56px 14px 30px}
+.lights{position:fixed;top:0;left:0;right:0;height:44px;display:flex;justify-content:space-around;pointer-events:none;z-index:5;border-top:3px solid #333;background:var(--bg)}
+.lights i{width:12px;height:18px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;margin-top:3px;animation:tw 1.6s infinite}
+.lights i:nth-child(4n+1){background:#ff3b3b;color:#ff3b3b}.lights i:nth-child(4n+2){background:#ffd23b;color:#ffd23b;animation-delay:.4s}.lights i:nth-child(4n+3){background:#3bff7a;color:#3bff7a;animation-delay:.8s}.lights i:nth-child(4n){background:#3b9bff;color:#3b9bff;animation-delay:1.2s}
+@keyframes tw{0%,100%{box-shadow:0 0 14px 4px currentColor;opacity:1}50%{box-shadow:0 0 2px 0 currentColor;opacity:.35}}
+main{max-width:640px;margin:auto}h1{text-align:center;margin:8px 0;letter-spacing:2px}h1 small{display:block;font-size:13px;color:var(--mut);letter-spacing:0}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:12px 0}
+input,textarea{width:100%;box-sizing:border-box;padding:11px;margin:5px 0;border-radius:8px;border:1px solid #567;background:transparent;color:var(--tx);font:inherit}
+button{background:var(--ac);color:#fff;border:0;border-radius:9px;padding:11px 16px;font:inherit;cursor:pointer;margin:4px 4px 4px 0}button.g{background:#445}
+.opt{display:block;width:100%;text-align:left;background:transparent;border:1px solid #567;color:var(--tx);margin:6px 0}.opt.sel{border-color:#ffd23b;background:#ffd23b22}
+.tag{font-size:12px;color:var(--mut)}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #567;text-align:left}.wrap{overflow-x:auto}.err{color:var(--bad)}.ok{color:var(--ok)}
+</style></head><body>
+<div class="lights" id="L"></div>
+<main><h1>🎄 PRINCEBUILT QUIZ<small>Merry Christmas · Test yourself</small></h1><div id="app"></div></main>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendEmailVerification,sendPasswordResetEmail,updateProfile}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,doc,setDoc,getDocs,getDoc,addDoc,updateDoc,serverTimestamp,query,orderBy,limit}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const firebaseConfig={apiKey:"AIzaSyAZoyFgRRZJjsGFkvHDd3pEg4qH9_VoVzw",authDomain:"princebuilt-quiz.firebaseapp.com",projectId:"princebuilt-quiz",storageBucket:"princebuilt-quiz.firebasestorage.app",messagingSenderId:"113601220376",appId:"1:113601220376:web:6fb62e0ee7210d7170986d"};
+const ADMIN_EMAIL="gospelsunny430@gmail.com"; // <-- put YOUR Gmail here (same one used in the Firestore rules)
+const fb=initializeApp(firebaseConfig),au=getAuth(fb),db=getFirestore(fb);
+const $=s=>document.querySelector(s),app=$('#app');$('#L').innerHTML='<i></i>'.repeat(18);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// [question,[options],indexOfCorrect,level]
+const BIO=[
+["Who first observed cells, using a slice of cork?",["Robert Hooke","Robert Brown","Rudolf Virchow","Theodor Schwann"],0,"easy"],
+["Which are the smallest known cells?",["Mycoplasmas","Cyanobacteria","Yeasts","Algae"],0,"easy"],
+["Which organelle is called the powerhouse of the cell?",["Mitochondrion","Lysosome","Golgi body","Vacuole"],0,"easy"],
+["The site of ribosome synthesis is the:",["Nucleolus","Lysosome","Peroxisome","Centriole"],0,"easy"],
+["Who proposed that all cells arise from preexisting cells?",["Rudolf Virchow","Matthias Schleiden","Anton van Leeuwenhoek","Robert Hooke"],0,"easy"],
+["Which structure is absent in plant cells but present in animal cells?",["Centrioles","Cell wall","Chloroplast","Large vacuole"],0,"easy"],
+["Prokaryotic genetic material floats in a region called the:",["Nucleoid","Nucleolus","Matrix","Stroma"],0,"easy"],
+["Which is NOT a domain of life?",["Monera","Bacteria","Archaea","Eukarya"],0,"easy"],
+["Meiosis converts one diploid cell into:",["Four haploid cells","Two diploid cells","Two haploid cells","Four diploid cells"],0,"easy"],
+["Fungal cell walls contain the polysaccharide:",["Chitin","Pectin","Peptidoglycan","Agar"],0,"easy"],
+["Which enzyme converts hydrogen peroxide to water and oxygen in peroxisomes?",["Catalase","Hydrolase","Permease","Dynein"],0,"moderate"],
+["Liver SER detoxifies compounds using which enzymes?",["Cytochrome P450","Glycosidases","Signal peptidase","Kinesins"],0,"moderate"],
+["The sarcoplasmic reticulum in muscle stores:",["Calcium ions","Sodium ions","Glycogen","Cholesterol"],0,"moderate"],
+["Lysosomal hydrolases are most active at about pH:",["5","7","9","2"],0,"moderate"],
+["Proinsulin is converted to active insulin mainly in the:",["Golgi apparatus or secretory vesicles","Nucleus","Mitochondrial matrix","Peroxisome"],0,"moderate"],
+["The Calvin cycle enzymes are located in the chloroplast:",["Stroma","Thylakoid space","Intermembrane space","Cristae"],0,"moderate"],
+["Which motor protein moves toward the minus end of microtubules?",["Dynein","Kinesin","Myosin","Actin"],0,"moderate"],
+["During which phase does DNA replicate?",["S phase","G1 phase","G2 phase","Metaphase"],0,"moderate"],
+["Synapsis and crossing over occur in:",["Prophase I","Metaphase I","Anaphase II","Telophase II"],0,"moderate"],
+["In anaphase I of meiosis:",["Homologous chromosomes separate","Sister chromatids separate","Nuclear envelope forms","DNA replicates"],0,"moderate"],
+["Plasmodesmata in plants are most similar to which animal structure?",["Gap junctions","Desmosomes","Cilia","Microvilli"],0,"moderate"],
+["Which kingdom includes Euglena, Paramecium and Plasmodium?",["Protista","Fungi","Plantae","Monera"],0,"moderate"],
+["Plasmodium, the malaria agent, belongs to which phylum?",["Sporozoa","Ciliophora","Sarcodina","Mastigophora"],0,"moderate"],
+["Who proposed the signal hypothesis in 1971?",["Blobel and Sabatini","Golgi and Brown","Schleiden and Schwann","Hooke and Virchow"],0,"hard"],
+["After the SRP-ribosome complex binds the RER, the protein passes through a channel called the:",["Translocon","Nuclear pore","Plasmodesma","Permease"],0,"hard"],
+["The enzyme that cleaves the signal sequence in the ER lumen is:",["Signal peptidase","Catalase","Glycosidase","Hydrolase"],0,"hard"],
+["PCR is possible because of a heat-tolerant DNA polymerase from a:",["Thermophile archaeon","Methanogen","Cyanobacterium","Halophile"],0,"hard"],
+["The angiosperm endosperm nucleus is:",["Triploid","Haploid","Diploid","Tetraploid"],0,"hard"],
+["Which statement about archaea is correct?",["They lack peptidoglycan in their walls","They have a true nucleus","They have membrane-bound organelles","They have one kind of RNA polymerase"],0,"hard"],
+["Methanogens are:",["Strict anaerobes producing methane","Aerobic photosynthesizers","Obligate parasites of plants","Nitrogen-fixing legume symbionts"],0,"hard"],
+["Who proposed in 1838 that all plants are composed of cells?",["Matthias Schleiden","Theodor Schwann","Rudolf Virchow","Robert Brown"],0,"easy"],
+["Who described the nucleus in orchid cells?",["Robert Brown","Robert Hooke","Camillo Golgi","Anton van Leeuwenhoek"],0,"easy"],
+["The plant cell wall is made mainly of:",["Cellulose, hemicellulose and pectin","Chitin","Peptidoglycan","Silica"],0,"easy"],
+["How many chromosomes are in a normal human body cell?",["46","23","92","44"],0,"easy"],
+["Photosynthesis takes place in the:",["Chloroplast","Mitochondrion","Lysosome","Ribosome"],0,"easy"],
+["Mushrooms belong to kingdom:",["Fungi","Plantae","Protista","Animalia"],0,"easy"],
+["Which human cells lack a nucleus when mature?",["Red blood cells","Neurons","Liver cells","Muscle cells"],0,"easy"],
+["Prokaryotes generally reproduce by:",["Binary fission","Mitosis","Meiosis","Budding only"],0,"easy"],
+["Bacteria that need oxygen for metabolism are called:",["Aerobic","Anaerobic","Facultative","Psychrophilic"],0,"easy"],
+["Mosses and liverworts are:",["Nonvascular plants","Gymnosperms","Angiosperms","Ferns"],0,"easy"],
+["Phloem transports:",["Sugars and nutrients from the leaves","Water upward from the roots","Only minerals","Only gases"],0,"moderate"],
+["Cyanobacteria were formerly known as:",["Blue-green algae","Red algae","Slime molds","Water molds"],0,"moderate"],
+["The protein coat of a virus is the:",["Capsid","Genome","Plasmid","Pellicle"],0,"moderate"],
+["Chromatid pairs line up on the equatorial plate in:",["Metaphase","Prophase","Anaphase","Telophase"],0,"moderate"],
+["Animal cytokinesis proceeds by a:",["Cleavage furrow","Cell plate","Spindle plate","Nuclear plate"],0,"moderate"],
+["Cnidarians show which body symmetry?",["Radial","Bilateral","Asymmetry only","Spherical only"],0,"moderate"],
+["The annelid body cavity is a true cavity called a:",["Coelom","Mantle cavity","Gastrovascular cavity","Lumen"],0,"moderate"],
+["Agar used in bacteriology is derived from:",["Red algae","Brown algae","Diatoms","Green algae"],0,"moderate"],
+["Red tide is caused by explosive growth of:",["Dinoflagellates","Diatoms","Cyanobacteria only","Euglena"],0,"moderate"],
+["Diatom cell walls are impregnated with:",["Silica","Chitin","Cellulose only","Pectin"],0,"moderate"],
+["Euglena is:",["Both autotrophic and heterotrophic","Only heterotrophic","Only autotrophic","A parasite only"],0,"moderate"],
+["Which phylum has a macronucleus and micronuclei?",["Ciliophora","Sarcodina","Sporozoa","Mastigophora"],0,"moderate"],
+["Monocots usually have:",["Parallel leaf veins and floral parts in threes","Netlike veins and parts in fours or fives","Two cotyledons","Naked seeds"],0,"moderate"],
+["Gymnosperm seeds are described as:",["Naked or unprotected","Enclosed in a fruit","Absent","Enclosed in an ovary"],0,"moderate"],
+["Amphibians are believed to have evolved from:",["Lobe-finned fishes","Jawless fishes","Placoderms","Reptiles"],0,"moderate"],
+["Egg cells in bryophytes and vascular plants form in:",["Archegonia","Antheridia","Sori","Anthers"],0,"hard"],
+["In ferns, the dominant generation is the:",["Sporophyte","Gametophyte","Prothallus","Gamete"],0,"hard"],
+["At the start of meiosis I a human cell has how many chromatids?",["92","46","23","184"],0,"hard"],
+["The Tiktaalik fossil is notable because it:",["Showed fish and early tetrapod features","Was a jawless fish","Was the first bird","Was an early mammal"],0,"hard"],
+["Which class of fishes has skeletons made entirely of cartilage?",["Chondrichthyes","Osteichthyes","Agnatha","Placodermi"],0,"hard"]
+];
+let QZ=[],me=null;
+const isAdmin=()=>me&&me.email.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+function prep(raw){return raw.map(r=>{const idx=r[1].map((_,k)=>k);for(let j=idx.length-1;j>0;j--){const x=Math.floor(Math.random()*(j+1));[idx[j],idx[x]]=[idx[x],idx[j]]}return{q:r[0],o:idx.map(k=>r[1][k]),a:idx.indexOf(r[2]),l:r[3]||''}})}
+async function loadQuizzes(){QZ=[{id:'bio101',title:'BIO 101 – Cell Biology',raw:BIO}];
+ try{(await getDocs(collection(db,'quizzes'))).forEach(d=>{const x=d.data();if(x.title&&x.json)QZ.push({id:d.id,title:x.title,raw:JSON.parse(x.json)})})}catch(e){}}
+onAuthStateChanged(au,async u=>{if(!u){me=null;return authView()}
+ me={uid:u.uid,email:u.email,name:u.displayName||u.email};
+ if(!u.emailVerified)return verifyView();
+ await loadQuizzes();route()});
+function route(){home()}
+function authView(msg,ok){app.innerHTML=`<div class=card><h3>Create account / Log in</h3>
+<input id=n placeholder="Full name (for registering)"><input id=e type=email placeholder="Email address"><input id=p type=password placeholder="Strong password (8+, upper, lower, number, symbol)">
+<p class="${ok?'ok':'err'}" id=m>${msg||''}</p><button id=r>Register</button><button class=g id=l>Log in</button><button class=g id=f>Forgot password</button></div>`;
+ const M=t=>$('#m').textContent=t,v=()=>({n:$('#n').value.trim(),e:$('#e').value.trim().toLowerCase(),p:$('#p').value});
+ $('#r').onclick=async()=>{const{n,e,p}=v();if(!n||!/^\S+@\S+\.\S+$/.test(e))return M('Enter your name and a valid email.');
+  if(!/(?=.{8,})(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*\W)/.test(p))return M('Password too weak: use 8+ characters with upper, lower, number and symbol.');
+  try{const c=await createUserWithEmailAndPassword(au,e,p);await updateProfile(c.user,{displayName:n});await setDoc(doc(db,'users',c.user.uid),{name:n,email:e,at:Date.now()});await sendEmailVerification(c.user);me={uid:c.user.uid,email:e,name:n};verifyView()}
+  catch(x){M(x.code==='auth/email-already-in-use'?'This email already has an account. Please log in.':'Could not register: '+x.code)}};
+ $('#l').onclick=async()=>{const{e,p}=v();try{await signInWithEmailAndPassword(au,e,p)}catch(x){M('Wrong email or password.')}};
+ $('#f').onclick=async()=>{const{e}=v();if(!e)return M('Type your email first.');try{await sendPasswordResetEmail(au,e);authView('Reset link sent. Check your inbox and spam.',1)}catch(x){M('Could not send reset email.')}}}
+function verifyView(){app.innerHTML=`<div class=card><h3>Verify your email</h3><p>We sent a link to <b>${esc(me.email)}</b>. Open it (check spam too), then tap below.</p><button id=c>I have verified</button><button class=g id=s>Resend email</button><button class=g id=o>Log out</button><p id=m class=err></p></div>`;
+ $('#c').onclick=async()=>{await au.currentUser.reload();if(au.currentUser.emailVerified){await au.currentUser.getIdToken(true);await loadQuizzes();route()}else $('#m').textContent='Not verified yet.'};
+ $('#s').onclick=async()=>{try{await sendEmailVerification(au.currentUser);$('#m').textContent='Sent again.'}catch(e){$('#m').textContent='Please wait a bit and retry.'}};$('#o').onclick=()=>signOut(au)}
+async function home(){location.hash='';const used={};for(const z of QZ){try{used[z.id]=(await getDoc(doc(db,'attempts',me.uid+'_'+z.id))).exists()}catch(e){}}app.innerHTML=`<div class=card>Welcome, <b>${esc(me.name)}</b>. Scoring: +1 correct, −0.5 wrong, 0 skipped.<p class=tag>Rules: ONE attempt per quiz. The timer cannot be paused, and refreshing or closing counts as your attempt. Leaving the tab or exiting full screen 3 times submits automatically. Copy and paste are disabled.</p></div>
+${QZ.map((z,i)=>`<div class=card><b>${esc(z.title)}</b><div class=tag>${z.raw.length} questions · ${mins(z.raw.length)} minutes</div>${used[z.id]?'<span class=tag>✔ Attempt used</span>':`<button data-i=${i}>Start quiz</button>`}</div>`).join('')}
+<button class=g id=lb>🏆 Leaderboard</button>${isAdmin()?'<button class=g id=ad>Admin</button>':''}<button class=g id=lo>Log out</button>`;
+ document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>take(QZ[+b.dataset.i]));$('#lb').onclick=board;$('#lo').onclick=()=>signOut(au);if(isAdmin())$('#ad').onclick=admin}
+const mins=n=>Math.max(5,Math.round(5+(n-10)*0.875));
+async function take(z){
+ const ref=doc(db,'attempts',me.uid+'_'+z.id);
+ try{if((await getDoc(ref)).exists())return home()}catch(e){}
+ const qs=prep(z.raw);for(let j=qs.length-1;j>0;j--){const x=Math.floor(Math.random()*(j+1));[qs[j],qs[x]]=[qs[x],qs[j]]}
+ const lim=mins(qs.length)*60;
+ try{await setDoc(ref,{uid:me.uid,name:me.name,quiz:z.id,title:z.title,status:'started',limitSec:lim,startedAt:serverTimestamp(),at:Date.now()})}
+ catch(e){app.innerHTML='<div class=card><p class=err>Could not start. Check your connection.</p></div><button id=h>Home</button>';$('#h').onclick=home;return}
+ const A=new Array(qs.length).fill(-1);let i=0,done=0,vio=0,lf=0,wm='',tm;const end=Date.now()+lim*1000;
+ try{await document.documentElement.requestFullscreen()}catch(e){}
+ const guard=[],on=(tg,ev,f)=>{tg.addEventListener(ev,f);guard.push(()=>tg.removeEventListener(ev,f))};
+ const mark=document.createElement('div');mark.style.cssText='position:fixed;inset:0;pointer-events:none;opacity:.07;font-size:20px;line-height:80px;overflow:hidden;z-index:4;transform:rotate(-20deg);word-break:break-all';mark.textContent=(me.name+' · '+me.email+' · ').repeat(300);document.body.appendChild(mark);guard.push(()=>mark.remove());
+ const stop=()=>{done=1;clearInterval(tm);guard.forEach(f=>f());if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+ const flag=why=>{const n=Date.now();if(done||n-lf<1500)return;lf=n;vio++;wm='⚠ Warning '+vio+'/3: '+why+'. At 3 your quiz is submitted automatically.';if(vio>=3){stop();finish(z,qs,A,vio,ref)}else{const b=$('#vw');if(b)b.textContent=wm}};
+ on(document,'visibilitychange',()=>{if(document.hidden)flag('you left the quiz tab')});
+ on(window,'blur',()=>flag('you left the quiz window'));
+ on(document,'fullscreenchange',()=>{if(!document.fullscreenElement)flag('you exited full screen')});
+ ['copy','cut','paste','contextmenu','selectstart','dragstart'].forEach(ev=>on(document,ev,e=>e.preventDefault()));
+ on(document,'keydown',e=>{const k=(e.key||'').toLowerCase();if(((e.ctrlKey||e.metaKey)&&'cvxapsu'.includes(k))||k==='f12'||k==='printscreen')e.preventDefault()});
+ on(window,'beforeunload',e=>{e.preventDefault();e.returnValue=''});
+ tm=setInterval(()=>{const el=$('#tm'),r=Math.max(0,end-Date.now());if(el)el.textContent=Math.floor(r/60000)+':'+String(Math.floor(r/1000)%60).padStart(2,'0');if(r<=0&&!done){stop();finish(z,qs,A,vio,ref)}},500);
+ const draw=()=>{const q=qs[i];app.innerHTML=`<div class=card><div class=tag>Q${i+1}/${qs.length} · ${q.l} · ⏱ <b id=tm>--:--</b></div><div id=vw class=err style="min-height:1.3em">${wm}</div><h3>${esc(q.q)}</h3>${q.o.map((o,k)=>`<button class="opt ${A[i]===k?'sel':''}" data-k=${k}>${esc(o)}</button>`).join('')}
+ <button class=g id=pv>Back</button><button class=g id=sk>Clear</button>${i<qs.length-1?'<button id=nx>Next</button>':'<button id=fn>Submit</button>'}</div>`;
+ document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{A[i]=+b.dataset.k;draw()});$('#pv').onclick=()=>{if(i>0){i--;draw()}};$('#sk').onclick=()=>{A[i]=-1;draw()};
+ if($('#nx'))$('#nx').onclick=()=>{i++;draw()};if($('#fn'))$('#fn').onclick=()=>{if(done)return;stop();finish(z,qs,A,vio,ref)}};draw()}
+async function finish(z,qs,A,vio,ref){let c=0,w=0;A.forEach((a,k)=>{if(a>=0){a===qs[k].a?c++:w++}});const sc=c-0.5*w,pct=Math.max(0,Math.round(sc/qs.length*1000)/10);
+ let msg='';try{await updateDoc(ref,{status:'done',correct:c,wrong:w,skipped:A.length-c-w,score:sc,pct,violations:vio,doneAt:Date.now()})}catch(e){msg='<p class=err>Score could not be saved (time may have expired).</p>'}
+ app.innerHTML=`<div class=card><h2>${pct}%</h2>Score ${sc} / ${qs.length} · ${c} correct · ${w} wrong · ${A.length-c-w} skipped · warnings: ${vio}${msg}</div>
+ <div class=card><b>Result by question</b> <span class=tag>(correct answers are hidden to stop sharing)</span>${qs.map((q,k)=>`<p>${k+1}. ${esc(q.q)} — <span class="${A[k]===q.a?'ok':'err'}">${A[k]<0?'skipped':A[k]===q.a?'✔ correct':'✘ wrong'}</span></p>`).join('')}</div><button id=h>Home</button><button class=g id=lb>Leaderboard</button>`;
+ $('#h').onclick=home;$('#lb').onclick=board}
+async function board(){app.innerHTML='<div class=card>Loading…</div>';let r=[];try{r=(await getDocs(query(collection(db,'attempts'),orderBy('pct','desc'),limit(300)))).docs.map(d=>d.data())}catch(e){}
+ const best={};r.forEach(x=>{const k=x.uid+x.quiz;if(!best[k]||x.pct>best[k].pct)best[k]=x});const l=Object.values(best).sort((a,b)=>b.pct-a.pct).slice(0,20);
+ app.innerHTML=`<div class=card><h3>🏆 Leaderboard</h3><div class=wrap><table><tr><th>#</th><th>Name</th><th>Quiz</th><th>%</th></tr>${l.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td>${esc(x.title)}</td><td>${x.pct}</td></tr>`).join('')||'<tr><td colspan=4>No attempts yet.</td></tr>'}</table></div></div><button class=g id=h>Home</button>`;$('#h').onclick=home}
+async function admin(){let r=[],um={};try{(await getDocs(collection(db,'users'))).forEach(d=>um[d.id]=d.data().email);r=(await getDocs(query(collection(db,'attempts'),orderBy('at','desc'),limit(500)))).docs.map(d=>d.data())}catch(e){}
+ app.innerHTML=`<div class=card><h3>Admin · all attempts</h3><div class=wrap><table><tr><th>Name</th><th>Email</th><th>Quiz</th><th>Score</th><th>%</th><th>When</th><th>Flags</th></tr>${r.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(um[x.uid]||'')}</td><td>${esc(x.title)}</td><td>${x.score??'-'}</td><td>${x.pct??'-'}</td><td>${new Date(x.at).toLocaleString()}</td><td>${x.status==='done'?x.violations:'unfinished'}</td></tr>`).join('')||'<tr><td colspan=6>None yet.</td></tr>'}</table></div><p class=tag>Registered users: ${Object.keys(um).length}</p></div>
+ <div class=card><h3>Upload new quiz</h3><input id=t placeholder="Quiz title"><textarea id=j rows=6 placeholder='[["Question?",["Right","B","C","D"],0,"easy"], ...]  (number = index of correct option, 0-3)'></textarea><p class=err id=m></p><button id=u>Add quiz</button></div><button class=g id=h>Home</button>`;
+ $('#h').onclick=home;$('#u').onclick=async()=>{try{const t=$('#t').value.trim(),j=$('#j').value,qs=JSON.parse(j);if(!t||!Array.isArray(qs)||!qs.length)throw 0;await addDoc(collection(db,'quizzes'),{title:t,json:j,at:Date.now()});$('#m').className='ok';$('#m').textContent='Added. Go Home to see it.';await loadQuizzes()}catch(e){$('#m').className='err';$('#m').textContent='Check the title and JSON format.'}}}
+</script></body></html>
