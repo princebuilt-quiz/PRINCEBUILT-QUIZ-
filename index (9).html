@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>PRINCEBUILT QUIZ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#4a0d1c;--card:#6a1830;--tx:#f8efe8;--mut:#e6c4cc;--ac:#d4af37;--ok:#8dffb8;--bad:#ffa3b1}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;padding:56px 14px 30px}
+.lights{position:fixed;top:0;left:0;right:0;height:44px;display:flex;justify-content:space-around;pointer-events:none;z-index:5;border-top:3px solid #333;background:var(--bg)}
+.lights i{width:12px;height:18px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;margin-top:3px;animation:tw 1.6s infinite}
+.lights i:nth-child(4n+1){background:#ff3b3b;color:#ff3b3b}.lights i:nth-child(4n+2){background:#ffd23b;color:#ffd23b;animation-delay:.4s}.lights i:nth-child(4n+3){background:#3bff7a;color:#3bff7a;animation-delay:.8s}.lights i:nth-child(4n){background:#3b9bff;color:#3b9bff;animation-delay:1.2s}
+@keyframes tw{0%,100%{box-shadow:0 0 14px 4px currentColor;opacity:1}50%{box-shadow:0 0 2px 0 currentColor;opacity:.35}}
+main{max-width:640px;margin:auto}h1{text-align:center;margin:8px 0;letter-spacing:2px}h1 small{display:block;font-size:13px;color:var(--mut);letter-spacing:0}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:12px 0}
+input,textarea{width:100%;box-sizing:border-box;padding:11px;margin:5px 0;border-radius:8px;border:1px solid #b0687a;background:transparent;color:var(--tx);font:inherit}
+button{background:var(--ac);color:#2b0610;font-weight:600;border:0;border-radius:9px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer;margin:4px 4px 4px 0}button.g{background:#8d2a40;color:#fff}.tabs{display:flex;gap:6px}.tabs button{flex:1;margin:4px 0}
+.opt{display:block;width:100%;text-align:left;background:transparent;border:1px solid #b0687a;color:var(--tx);margin:6px 0}.opt{font-weight:400}.opt.sel{border-color:#ffd23b;background:#ffd23b22}
+.tag{font-size:12px;color:var(--mut)}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #b0687a;text-align:left}.wrap{overflow-x:auto}.err{color:var(--bad)}.ok{color:var(--ok)}
+</style></head><body>
+<div class="lights" id="L"></div>
+<main><h1>🎄 PRINCEBUILT QUIZ<small>Merry Christmas · Test yourself</small></h1><div id="app"></div></main>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendEmailVerification,sendPasswordResetEmail,updateProfile}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,doc,setDoc,getDocs,getDoc,addDoc,updateDoc,deleteDoc,serverTimestamp,query,orderBy,limit,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const firebaseConfig={apiKey:"AIzaSyAZoyFgRRZJjsGFkvHDd3pEg4qH9_VoVzw",authDomain:"princebuilt-quiz.firebaseapp.com",projectId:"princebuilt-quiz",storageBucket:"princebuilt-quiz.firebasestorage.app",messagingSenderId:"113601220376",appId:"1:113601220376:web:6fb62e0ee7210d7170986d"};
+const ADMIN_EMAIL="gospelsunny430@gmail.com"; // <-- put YOUR Gmail here (same one used in the Firestore rules)
+const fb=initializeApp(firebaseConfig),au=getAuth(fb),db=getFirestore(fb);
+const $=s=>document.querySelector(s),app=$('#app');$('#L').innerHTML='<i></i>'.repeat(18);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// [question,[options],indexOfCorrect,level]
+const BIO=[
+["Who first observed cells, using a slice of cork?",["Robert Hooke","Robert Brown","Rudolf Virchow","Theodor Schwann"],0,"easy"],
+["Which are the smallest known cells?",["Mycoplasmas","Cyanobacteria","Yeasts","Algae"],0,"easy"],
+["Which organelle is called the powerhouse of the cell?",["Mitochondrion","Lysosome","Golgi body","Vacuole"],0,"easy"],
+["The site of ribosome synthesis is the:",["Nucleolus","Lysosome","Peroxisome","Centriole"],0,"easy"],
+["Who proposed that all cells arise from preexisting cells?",["Rudolf Virchow","Matthias Schleiden","Anton van Leeuwenhoek","Robert Hooke"],0,"easy"],
+["Which structure is absent in plant cells but present in animal cells?",["Centrioles","Cell wall","Chloroplast","Large vacuole"],0,"easy"],
+["Prokaryotic genetic material floats in a region called the:",["Nucleoid","Nucleolus","Matrix","Stroma"],0,"easy"],
+["Which is NOT a domain of life?",["Monera","Bacteria","Archaea","Eukarya"],0,"easy"],
+["Meiosis converts one diploid cell into:",["Four haploid cells","Two diploid cells","Two haploid cells","Four diploid cells"],0,"easy"],
+["Fungal cell walls contain the polysaccharide:",["Chitin","Pectin","Peptidoglycan","Agar"],0,"easy"],
+["Which enzyme converts hydrogen peroxide to water and oxygen in peroxisomes?",["Catalase","Hydrolase","Permease","Dynein"],0,"moderate"],
+["Liver SER detoxifies compounds using which enzymes?",["Cytochrome P450","Glycosidases","Signal peptidase","Kinesins"],0,"moderate"],
+["The sarcoplasmic reticulum in muscle stores:",["Calcium ions","Sodium ions","Glycogen","Cholesterol"],0,"moderate"],
+["Lysosomal hydrolases are most active at about pH:",["5","7","9","2"],0,"moderate"],
+["Proinsulin is converted to active insulin mainly in the:",["Golgi apparatus or secretory vesicles","Nucleus","Mitochondrial matrix","Peroxisome"],0,"moderate"],
+["The Calvin cycle enzymes are located in the chloroplast:",["Stroma","Thylakoid space","Intermembrane space","Cristae"],0,"moderate"],
+["Which motor protein moves toward the minus end of microtubules?",["Dynein","Kinesin","Myosin","Actin"],0,"moderate"],
+["During which phase does DNA replicate?",["S phase","G1 phase","G2 phase","Metaphase"],0,"moderate"],
+["Synapsis and crossing over occur in:",["Prophase I","Metaphase I","Anaphase II","Telophase II"],0,"moderate"],
+["In anaphase I of meiosis:",["Homologous chromosomes separate","Sister chromatids separate","Nuclear envelope forms","DNA replicates"],0,"moderate"],
+["Plasmodesmata in plants are most similar to which animal structure?",["Gap junctions","Desmosomes","Cilia","Microvilli"],0,"moderate"],
+["Which kingdom includes Euglena, Paramecium and Plasmodium?",["Protista","Fungi","Plantae","Monera"],0,"moderate"],
+["Plasmodium, the malaria agent, belongs to which phylum?",["Sporozoa","Ciliophora","Sarcodina","Mastigophora"],0,"moderate"],
+["Who proposed the signal hypothesis in 1971?",["Blobel and Sabatini","Golgi and Brown","Schleiden and Schwann","Hooke and Virchow"],0,"hard"],
+["After the SRP-ribosome complex binds the RER, the protein passes through a channel called the:",["Translocon","Nuclear pore","Plasmodesma","Permease"],0,"hard"],
+["The enzyme that cleaves the signal sequence in the ER lumen is:",["Signal peptidase","Catalase","Glycosidase","Hydrolase"],0,"hard"],
+["PCR is possible because of a heat-tolerant DNA polymerase from a:",["Thermophile archaeon","Methanogen","Cyanobacterium","Halophile"],0,"hard"],
+["The angiosperm endosperm nucleus is:",["Triploid","Haploid","Diploid","Tetraploid"],0,"hard"],
+["Which statement about archaea is correct?",["They lack peptidoglycan in their walls","They have a true nucleus","They have membrane-bound organelles","They have one kind of RNA polymerase"],0,"hard"],
+["Methanogens are:",["Strict anaerobes producing methane","Aerobic photosynthesizers","Obligate parasites of plants","Nitrogen-fixing legume symbionts"],0,"hard"],
+["Who proposed in 1838 that all plants are composed of cells?",["Matthias Schleiden","Theodor Schwann","Rudolf Virchow","Robert Brown"],0,"easy"],
+["Who described the nucleus in orchid cells?",["Robert Brown","Robert Hooke","Camillo Golgi","Anton van Leeuwenhoek"],0,"easy"],
+["The plant cell wall is made mainly of:",["Cellulose, hemicellulose and pectin","Chitin","Peptidoglycan","Silica"],0,"easy"],
+["How many chromosomes are in a normal human body cell?",["46","23","92","44"],0,"easy"],
+["Photosynthesis takes place in the:",["Chloroplast","Mitochondrion","Lysosome","Ribosome"],0,"easy"],
+["Mushrooms belong to kingdom:",["Fungi","Plantae","Protista","Animalia"],0,"easy"],
+["Which human cells lack a nucleus when mature?",["Red blood cells","Neurons","Liver cells","Muscle cells"],0,"easy"],
+["Prokaryotes generally reproduce by:",["Binary fission","Mitosis","Meiosis","Budding only"],0,"easy"],
+["Bacteria that need oxygen for metabolism are called:",["Aerobic","Anaerobic","Facultative","Psychrophilic"],0,"easy"],
+["Mosses and liverworts are:",["Nonvascular plants","Gymnosperms","Angiosperms","Ferns"],0,"easy"],
+["Phloem transports:",["Sugars and nutrients from the leaves","Water upward from the roots","Only minerals","Only gases"],0,"moderate"],
+["Cyanobacteria were formerly known as:",["Blue-green algae","Red algae","Slime molds","Water molds"],0,"moderate"],
+["The protein coat of a virus is the:",["Capsid","Genome","Plasmid","Pellicle"],0,"moderate"],
+["Chromatid pairs line up on the equatorial plate in:",["Metaphase","Prophase","Anaphase","Telophase"],0,"moderate"],
+["Animal cytokinesis proceeds by a:",["Cleavage furrow","Cell plate","Spindle plate","Nuclear plate"],0,"moderate"],
+["Cnidarians show which body symmetry?",["Radial","Bilateral","Asymmetry only","Spherical only"],0,"moderate"],
+["The annelid body cavity is a true cavity called a:",["Coelom","Mantle cavity","Gastrovascular cavity","Lumen"],0,"moderate"],
+["Agar used in bacteriology is derived from:",["Red algae","Brown algae","Diatoms","Green algae"],0,"moderate"],
+["Red tide is caused by explosive growth of:",["Dinoflagellates","Diatoms","Cyanobacteria only","Euglena"],0,"moderate"],
+["Diatom cell walls are impregnated with:",["Silica","Chitin","Cellulose only","Pectin"],0,"moderate"],
+["Euglena is:",["Both autotrophic and heterotrophic","Only heterotrophic","Only autotrophic","A parasite only"],0,"moderate"],
+["Which phylum has a macronucleus and micronuclei?",["Ciliophora","Sarcodina","Sporozoa","Mastigophora"],0,"moderate"],
+["Monocots usually have:",["Parallel leaf veins and floral parts in threes","Netlike veins and parts in fours or fives","Two cotyledons","Naked seeds"],0,"moderate"],
+["Gymnosperm seeds are described as:",["Naked or unprotected","Enclosed in a fruit","Absent","Enclosed in an ovary"],0,"moderate"],
+["Amphibians are believed to have evolved from:",["Lobe-finned fishes","Jawless fishes","Placoderms","Reptiles"],0,"moderate"],
+["Egg cells in bryophytes and vascular plants form in:",["Archegonia","Antheridia","Sori","Anthers"],0,"hard"],
+["In ferns, the dominant generation is the:",["Sporophyte","Gametophyte","Prothallus","Gamete"],0,"hard"],
+["At the start of meiosis I a human cell has how many chromatids?",["92","46","23","184"],0,"hard"],
+["The Tiktaalik fossil is notable because it:",["Showed fish and early tetrapod features","Was a jawless fish","Was the first bird","Was an early mammal"],0,"hard"],
+["Which class of fishes has skeletons made entirely of cartilage?",["Chondrichthyes","Osteichthyes","Agnatha","Placodermi"],0,"hard"]
+];
+let QZ=[],me=null,note='';
+const isAdmin=()=>me&&me.email.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+function prep(raw){return raw.map(r=>{if(r[1]==='short')return{q:r[0],sa:1,acc:(Array.isArray(r[2])?r[2]:[r[2]]).map(String),l:r[3]||''};if(typeof r[1]==='string')return{q:r[0],s:1,m:+r[2]||5,l:r[3]||''};const idx=r[1].map((_,k)=>k);for(let j=idx.length-1;j>0;j--){const x=Math.floor(Math.random()*(j+1));[idx[j],idx[x]]=[idx[x],idx[j]]}return{q:r[0],o:idx.map(k=>r[1][k]),a:idx.indexOf(r[2]),l:r[3]||''}})}
+async function loadQuizzes(){QZ=[{id:'bio101',title:'BIO 101 – Cell Biology',raw:BIO}];
+ try{(await getDocs(collection(db,'quizzes'))).forEach(d=>{const x=d.data();if(x.title&&x.json)QZ.push({id:d.id,title:x.title,mins:x.mins,raw:JSON.parse(x.json)})})}catch(e){}}
+onAuthStateChanged(au,async u=>{if(!u){me=null;const n=note;note='';return authView(n)}
+ me={uid:u.uid,email:u.email,name:u.displayName||u.email};
+ if(!u.emailVerified)return verifyView();
+ try{if((await getDoc(doc(db,'blocked',u.uid))).exists()){note='This account has been removed by the administrator.';await signOut(au);return}}catch(e){}
+ await loadQuizzes();route()});
+function route(){home()}
+function authView(msg,ok){app.innerHTML=`<div class=card><h3>Create account / Log in</h3>
+<input id=n placeholder="Full name (for registering)"><input id=e type=email placeholder="Email address"><input id=p type=password placeholder="Strong password (8+, upper, lower, number, symbol)">
+<p class="${ok?'ok':'err'}" id=m>${msg||''}</p><button id=r>Register</button><button class=g id=l>Log in</button><button class=g id=f>Forgot password</button></div>`;
+ const M=t=>$('#m').textContent=t,v=()=>({n:$('#n').value.trim(),e:$('#e').value.trim().toLowerCase(),p:$('#p').value});
+ $('#r').onclick=async()=>{const{n,e,p}=v();if(!n||!/^\S+@\S+\.\S+$/.test(e))return M('Enter your name and a valid email.');
+  if(!/(?=.{8,})(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*\W)/.test(p))return M('Password too weak: use 8+ characters with upper, lower, number and symbol.');
+  try{const c=await createUserWithEmailAndPassword(au,e,p);await updateProfile(c.user,{displayName:n});await setDoc(doc(db,'users',c.user.uid),{name:n,email:e,at:Date.now()});await sendEmailVerification(c.user);me={uid:c.user.uid,email:e,name:n};verifyView()}
+  catch(x){M(x.code==='auth/email-already-in-use'?'This email already has an account. Please log in.':'Could not register: '+x.code)}};
+ $('#l').onclick=async()=>{const{e,p}=v();try{await signInWithEmailAndPassword(au,e,p)}catch(x){M('Wrong email or password.')}};
+ $('#f').onclick=async()=>{const{e}=v();if(!e)return M('Type your email first.');try{await sendPasswordResetEmail(au,e);authView('Reset link sent. Check your inbox and spam.',1)}catch(x){M('Could not send reset email.')}}}
+function verifyView(){app.innerHTML=`<div class=card><h3>Verify your email</h3><p>We sent a link to <b>${esc(me.email)}</b>. Open it (check spam too), then tap below.</p><button id=c>I have verified</button><button class=g id=s>Resend email</button><button class=g id=o>Log out</button><p id=m class=err></p></div>`;
+ $('#c').onclick=async()=>{await au.currentUser.reload();if(au.currentUser.emailVerified){await au.currentUser.getIdToken(true);await loadQuizzes();route()}else $('#m').textContent='Not verified yet.'};
+ $('#s').onclick=async()=>{try{await sendEmailVerification(au.currentUser);$('#m').textContent='Sent again.'}catch(e){$('#m').textContent='Please wait a bit and retry.'}};$('#o').onclick=()=>signOut(au)}
+function home(){location.hash='';app.innerHTML=`<div class=card>Welcome, <b>${esc(me.name)}</b>. Marking: +1 correct, −0.5 wrong, 0 skipped. Choose a quiz:</div>
+${QZ.map((z,i)=>`<div class=card><b>${esc(z.title)}</b><div class=tag>${z.raw.length} questions · ${z.mins||mins(z.raw.length)} minutes</div><button data-i=${i}>Open</button></div>`).join('')}
+${isAdmin()?'<button class=g id=ad>Admin</button>':''}<button class=g id=lo>Log out</button>`;
+ document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>quizPage(QZ[+b.dataset.i],'take'));$('#lo').onclick=()=>signOut(au);if(isAdmin())$('#ad').onclick=admin}
+async function quizPage(z,tab){location.hash='';
+ const bar=`<div class=tabs><button id=t1 class="${tab==='lb'?'g':''}">📝 Quiz</button><button id=t2 class="${tab==='lb'?'':'g'}">🏆 Leaderboard</button></div>`;
+ app.innerHTML=`<div class=card><h3>${esc(z.title)}</h3>${bar}</div><div class=card>Loading…</div>`;let body='';
+ if(tab==='lb'){let r=[];try{r=(await getDocs(query(collection(db,'attempts'),where('quiz','==',z.id),limit(500)))).docs.map(d=>d.data())}catch(e){}
+  const best={};r.filter(x=>x.status==='done'&&x.pct!=null).forEach(x=>{if(!best[x.uid]||x.pct>best[x.uid].pct)best[x.uid]=x});const l=Object.values(best).sort((a,b)=>b.pct-a.pct||b.score-a.score).slice(0,30);
+  body=`<div class=card><div class=wrap><table><tr><th>#</th><th>Name</th><th>Score</th><th>%</th></tr>${l.map((x,i)=>`<tr${x.uid===me.uid?' style="font-weight:700"':''}><td>${i+1}</td><td>${esc(x.name)}</td><td>${x.score}</td><td>${x.pct}</td></tr>`).join('')||'<tr><td colspan=4>No scores yet.</td></tr>'}</table></div></div>`}
+ else{let used=false;try{used=(await getDoc(doc(db,'attempts',me.uid+'_'+z.id))).exists()}catch(e){}
+  body=`<div class=card><p class=tag>${z.raw.length} questions · ${z.mins||mins(z.raw.length)} minutes · one attempt only</p>${used?'<p>✔ You have already attempted this quiz.</p><button id=vr>📄 View my result & review</button>':'<p class=tag>Rules: the timer cannot be paused. Refreshing or closing counts as your attempt. Leaving the tab or exiting full screen 3 times submits automatically. Copy and paste are disabled.</p><button id=st>Start quiz</button>'}</div>`}
+ app.innerHTML=`<div class=card><h3>${esc(z.title)}</h3>${bar}</div>${body}<button class=g id=hm>Home</button>`;
+ $('#t1').onclick=()=>quizPage(z,'take');$('#t2').onclick=()=>quizPage(z,'lb');$('#hm').onclick=home;if($('#st'))$('#st').onclick=()=>take(z);if($('#vr'))$('#vr').onclick=()=>myResult(z)}
+const mins=n=>Math.max(5,Math.round(5+(n-10)*0.875));
+async function take(z){
+ const ref=doc(db,'attempts',me.uid+'_'+z.id);
+ try{if((await getDoc(ref)).exists())return quizPage(z,'take')}catch(e){}
+ const all=prep(z.raw),mq=all.filter(x=>!x.s),sq=all.filter(x=>x.s);for(let j=mq.length-1;j>0;j--){const x=Math.floor(Math.random()*(j+1));[mq[j],mq[x]]=[mq[x],mq[j]]}const qs=[...mq,...sq];
+ const lim=(z.mins||mins(qs.length))*60;
+ try{await setDoc(ref,{uid:me.uid,name:me.name,quiz:z.id,title:z.title,status:'started',limitSec:lim,startedAt:serverTimestamp(),at:Date.now()})}
+ catch(e){app.innerHTML='<div class=card><p class=err>Could not start. Check your connection.</p></div><button id=h>Home</button>';$('#h').onclick=home;return}
+ const A=new Array(qs.length).fill(-1),T=new Array(qs.length).fill('');let i=0,done=0,vio=0,lf=0,wm='',tm;const end=Date.now()+lim*1000;
+ try{await document.documentElement.requestFullscreen()}catch(e){}
+ const guard=[],on=(tg,ev,f)=>{tg.addEventListener(ev,f);guard.push(()=>tg.removeEventListener(ev,f))};
+ const mark=document.createElement('div');mark.style.cssText='position:fixed;inset:0;pointer-events:none;opacity:.07;font-size:20px;line-height:80px;overflow:hidden;z-index:4;transform:rotate(-20deg);word-break:break-all';mark.textContent=(me.name+' · '+me.email+' · ').repeat(300);document.body.appendChild(mark);guard.push(()=>mark.remove());
+ const stop=()=>{done=1;clearInterval(tm);guard.forEach(f=>f());if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+ const flag=why=>{const n=Date.now();if(done||n-lf<1500)return;lf=n;vio++;wm='⚠ Warning '+vio+'/3: '+why+'. At 3 your quiz is submitted automatically.';if(vio>=3){stop();finish(z,qs,A,vio,ref,T)}else{const b=$('#vw');if(b)b.textContent=wm}};
+ on(document,'visibilitychange',()=>{if(document.hidden)flag('you left the quiz tab')});
+ on(window,'blur',()=>flag('you left the quiz window'));
+ on(document,'fullscreenchange',()=>{if(!document.fullscreenElement)flag('you exited full screen')});
+ ['copy','cut','paste','contextmenu','selectstart','dragstart'].forEach(ev=>on(document,ev,e=>{if(ev==='selectstart'&&e.target&&e.target.tagName==='TEXTAREA')return;e.preventDefault()}));
+ on(document,'keydown',e=>{const k=(e.key||'').toLowerCase();if(((e.ctrlKey||e.metaKey)&&'cvxapsu'.includes(k))||k==='f12'||k==='printscreen')e.preventDefault()});
+ on(window,'beforeunload',e=>{e.preventDefault();e.returnValue=''});
+ tm=setInterval(()=>{const el=$('#tm'),r=Math.max(0,end-Date.now());if(el)el.textContent=Math.floor(r/60000)+':'+String(Math.floor(r/1000)%60).padStart(2,'0');if(r<=0&&!done){stop();finish(z,qs,A,vio,ref,T)}},500);
+ const draw=()=>{const q=qs[i];app.innerHTML=`<div class=card><div class=tag>Q${i+1}/${qs.length} · ${q.l} · ⏱ <b id=tm>--:--</b></div><div id=vw class=err style="min-height:1.3em">${wm}</div><h3>${esc(q.q)}</h3>${q.s?`<div class=tag>Written answer · ${q.m} marks</div><textarea id=ta rows=9 placeholder="Type your answer here">${esc(T[i])}</textarea>`:q.sa?`<div class=tag>Type your answer (a word or short phrase)</div><input id=ta autocomplete=off autocapitalize=off value="${esc(T[i])}">`:q.o.map((o,k)=>`<button class="opt ${A[i]===k?'sel':''}" data-k=${k}>${esc(o)}</button>`).join('')}
+ <button class=g id=pv>Back</button><button class=g id=sk>Clear</button>${i<qs.length-1?'<button id=nx>Next</button>':'<button id=fn>Submit</button>'}</div>`;
+ const ta=$('#ta');if(ta)ta.oninput=()=>{T[i]=ta.value};document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{A[i]=+b.dataset.k;draw()});$('#pv').onclick=()=>{if(i>0){i--;draw()}};$('#sk').onclick=()=>{A[i]=-1;draw()};
+ if($('#nx'))$('#nx').onclick=()=>{i++;draw()};if($('#fn'))$('#fn').onclick=()=>{if(done)return;stop();finish(z,qs,A,vio,ref,T)}};draw()}
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\b(the|a|an)\b/g,' ').replace(/\s+/g,' ').trim();
+function lev(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 9;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function matches(t,acc){const s=norm(t);if(!s)return false;return acc.some(x=>{const a=norm(x);if(!a)return false;if(s===a)return true;const tol=a.length>=14?2:a.length>=8?1:0;if(tol&&lev(s,a)<=tol)return true;const w=s.split(' ');return w.length<=a.split(' ').length+2&&!w.includes('not')&&(' '+s+' ').includes(' '+a+' ')})}
+function calc(rv){let c=0,w=0,sk=0,n=0,sm=0,sg=0,pend=false;rv.forEach(q=>{if(q.s){sm+=q.m;if(q.g==null)pend=true;else sg+=q.g}else{n++;const blank=q.sa?!String(q.t||'').trim():q.p<0,right=q.sa?q.ok===true:q.p===q.a;if(blank)sk++;else if(right)c++;else w++}});
+ const obj=c-0.5*w,score=obj+sg,o={correct:c,wrong:w,skipped:sk,mcqN:n,subMax:sm,subScore:sg,mcqScore:obj,score,pending:pend};if(!pend)o.pct=Math.max(0,Math.round(score/(n+sm)*1000)/10);return o}
+async function finish(z,qs,A,vio,ref,T){
+ const rv=qs.map((q,k)=>q.s?{q:q.q,s:1,m:q.m,t:(T[k]||'').slice(0,5000),g:null}:q.sa?{q:q.q,sa:1,t:(T[k]||'').slice(0,300),ok:matches(T[k],q.acc),ans:q.acc}:{q:q.q,o:q.o,a:q.a,p:A[k]});
+ const core={...calc(rv),violations:vio};
+ let msg='';try{await updateDoc(ref,{status:'done',...core,doneAt:Date.now()})}catch(e){msg='<p class=err>Score could not be saved (time may have expired).</p>'}
+ const d={...core,rv};
+ try{if(!msg)await setDoc(doc(db,'reviews',ref.id),{uid:me.uid,name:me.name,quiz:z.id,title:z.title,at:Date.now(),...d})}catch(e){}
+ result(d,msg,z)}
+function result(d,msg,z){const mn=d.mcqN!=null?d.mcqN:(d.correct+d.wrong+d.skipped),sub=d.subMax||0;
+ const head=d.pending?`<h2>⏳ Written answers awaiting marking</h2>Objective score: ${d.score} / ${mn} · ${d.correct} correct · ${d.wrong} wrong · ${d.skipped} skipped<br>Written section: ${sub} marks, to be marked by your lecturer. Your final percentage appears here once marked.`:`<h2>${d.pct}%</h2>Score ${d.score} / ${mn+sub} · ${d.correct} correct · ${d.wrong} wrong · ${d.skipped} skipped`;
+ const item=(q,k)=>q.s?`<p>${k+1}. ${esc(q.q)} <span class=tag>[${q.m} marks]</span><br><span style="white-space:pre-wrap">Your answer: ${esc(q.t)||'(blank)'}</span><br>${q.g==null?'<span class=tag>Awaiting marking</span>':`<b class=ok>Marks: ${q.g} / ${q.m}</b>${q.c?'<br>Lecturer comment: '+esc(q.c):''}`}</p>`
+ :q.sa?`<p>${k+1}. ${esc(q.q)}<br><span class="${q.ok?'ok':'err'}">${!String(q.t||'').trim()?'Skipped':(q.ok?'✔':'✘')+' Your answer: '+esc(q.t)}</span>${q.ok?'':`<br><span class=ok>✔ Accepted answer: ${esc((q.ans||[]).join(' / '))}</span>`}</p>`
+ :`<p>${k+1}. ${esc(q.q)}<br><span class="${q.p===q.a?'ok':'err'}">${q.p<0?'Skipped':(q.p===q.a?'✔':'✘')+' Your answer: '+esc(q.o[q.p])}</span>${q.p===q.a?'':`<br><span class=ok>✔ Correct answer: ${esc(q.o[q.a])}</span>`}</p>`;
+ app.innerHTML=`<div class=card>${head}${d.violations!=null?' · warnings: '+d.violations:''}${msg||''}</div>
+ ${d.rv?`<div class=card><b>Review of answers</b>${d.rv.map(item).join('')}</div>`:'<div class=card><p class=tag>A detailed review was not saved for this attempt.</p></div>'}<button id=bk>Back to quiz</button><button class=g id=lb>🏆 Leaderboard</button><button class=g id=h>Home</button>`;
+ $('#bk').onclick=()=>quizPage(z,'take');$('#lb').onclick=()=>quizPage(z,'lb');$('#h').onclick=home}
+async function myResult(z){app.innerHTML='<div class=card>Loading…</div>';const back=m=>{app.innerHTML=`<div class=card><p class=err>${m}</p></div><button id=h>Back</button>`;$('#h').onclick=()=>quizPage(z,'take')};
+ try{const r=await getDoc(doc(db,'reviews',me.uid+'_'+z.id));if(r.exists())return result(r.data(),'',z);const a=await getDoc(doc(db,'attempts',me.uid+'_'+z.id));if(a.exists()&&a.data().status==='done')return result(a.data(),'',z);back('This attempt was not completed, so there is no result.')}catch(e){back('Could not load your result.')}}
+async function admin(){let r=[],um={};try{(await getDocs(collection(db,'users'))).forEach(d=>um[d.id]=d.data().email);r=(await getDocs(query(collection(db,'attempts'),orderBy('at','desc'),limit(500)))).docs.map(d=>d.data())}catch(e){}
+ app.innerHTML=`<div class=card><h3>Admin · all attempts</h3><div class=wrap><table><tr><th>Name</th><th>Email</th><th>Quiz</th><th>Score</th><th>%</th><th>When</th><th>Flags</th></tr>${r.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(um[x.uid]||'')}</td><td>${esc(x.title)}</td><td>${x.score??'-'}</td><td>${x.pct??'-'}</td><td>${new Date(x.at).toLocaleString()}</td><td>${x.status==='done'?x.violations:'unfinished'}</td></tr>`).join('')||'<tr><td colspan=6>None yet.</td></tr>'}</table></div><p class=tag>Registered users: ${Object.keys(um).length}</p></div>
+ <div class=card><h3>Upload new quiz</h3><input id=t placeholder="Quiz title"><input id=tl type=number placeholder="Time limit in minutes (blank = automatic)"><textarea id=j rows=6 placeholder='[["MCQ?",["Right","B","C","D"],0,"easy"], ["Written question?","essay",5,"hard"], ["Short answer?","short",["answer one","answer two"],"easy"]]  (MCQ: number = index of correct option. essay + marks. short + all accepted answers)'></textarea><p class=err id=m></p><button id=u>Add quiz</button></div><button id=mk>✍ Marking &amp; results</button><button id=sd>👥 Students</button><button class=g id=h>Home</button>`;
+ $('#h').onclick=home;$('#mk').onclick=()=>marking();$('#sd').onclick=()=>students();$('#u').onclick=async()=>{const m=$('#m');m.className='err';let qs;const j=$('#j').value.replace(/[\u201C\u201D]/g,'"').replace(/[\u0000-\u001F\u007F\u00A0]+/g,' ').trim();try{qs=JSON.parse(j)}catch(e){m.textContent='JSON error: '+e.message;return}
+  const t=$('#t').value.trim();if(!t){m.textContent='Type a quiz title first.';return}if(!Array.isArray(qs)||!qs.length){m.textContent='The questions must be a list like [[...],[...]].';return}
+  try{await addDoc(collection(db,'quizzes'),{title:t,json:j,mins:+$('#tl').value||null,at:Date.now()});m.className='ok';m.textContent='Added. Go Home to see it.';await loadQuizzes()}catch(e){m.textContent='Could not save: '+(e.code||e.message)}}}
+async function marking(msg){app.innerHTML='<div class=card>Loading…</div>';let p=[];try{p=(await getDocs(query(collection(db,'attempts'),orderBy('at','desc'),limit(500)))).docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.status==='done')}catch(e){}
+ const wait=p.filter(x=>x.pending),done=p.filter(x=>!x.pending);const row=x=>`<p>${esc(x.name)} · ${esc(x.title)} · ${x.pct!=null?x.score+' ('+x.pct+'%)':'awaiting marks'} <button data-m="${esc(x.id)}">${x.pending?'Mark':'Edit marks'}</button></p>`;
+ app.innerHTML=`<div class=card><h3>✍ Marking &amp; results</h3>${msg?'<p class=ok>'+esc(msg)+'</p>':''}<b>Waiting for marks (${wait.length})</b>${wait.map(row).join('')||'<p class=tag>None waiting.</p>'}</div><div class=card><b>Finished attempts (${done.length})</b><p class=tag>Tap Edit marks to correct a score.</p>${done.map(row).join('')||'<p class=tag>None yet.</p>'}</div><button class=g id=h>Back</button>`;
+ $('#h').onclick=admin;document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>markOne(b.dataset.m))}
+async function markOne(id){let r;try{const s=await getDoc(doc(db,'reviews',id));if(!s.exists()||!s.data().rv)throw 0;r=s.data()}catch(e){app.innerHTML='<div class=card><p class=err>No detailed answers were saved for this attempt, so it cannot be edited.</p></div><button class=g id=h>Back</button>';$('#h').onclick=()=>marking();return}
+ app.innerHTML=`<div class=card><h3>${esc(r.name||'')} · ${esc(r.title)}</h3><p class=tag>Fix any mistake below, then save. The score is recalculated.</p></div>${r.rv.map((q,k)=>q.s?`<div class=card><b>${k+1}. ${esc(q.q)}</b> <span class=tag>[${q.m} marks]</span><p style="white-space:pre-wrap">${esc(q.t)||'(blank)'}</p><input type=number min=0 max=${q.m} step=0.5 data-g=${k} value="${q.g==null?'':q.g}" placeholder="Marks out of ${q.m}"><input data-c=${k} value="${esc(q.c||'')}" placeholder="Comment (optional)"></div>`:q.sa?`<div class=card><b>${k+1}. ${esc(q.q)}</b><p>Student wrote: ${esc(q.t)||'(blank)'}<br><span class=tag>Accepted: ${esc((q.ans||[]).join(' / '))}</span></p><select data-o=${k} style="width:100%;padding:10px;border-radius:8px"><option value=c ${q.ok?'selected':''}>Mark as correct</option><option value=w ${q.ok?'':'selected'}>Mark as wrong</option></select></div>`:'').join('')}<p class=err id=m></p><button id=sv>Save marks</button><button class=g id=h>Back</button>`;
+ $('#h').onclick=()=>marking();$('#sv').onclick=async()=>{const rv=r.rv.map(x=>({...x}));
+  for(const el of document.querySelectorAll('[data-g]')){const k=+el.dataset.g,v=parseFloat(el.value);if(isNaN(v)||v<0||v>rv[k].m){$('#m').textContent='Enter marks from 0 to '+rv[k].m+' for every written question.';return}rv[k].g=v;const c=document.querySelector('[data-c="'+k+'"]').value.trim();if(c)rv[k].c=c;else delete rv[k].c}
+  document.querySelectorAll('[data-o]').forEach(el=>{rv[+el.dataset.o].ok=el.value==='c'});
+  const f=calc(rv),upd={correct:f.correct,wrong:f.wrong,skipped:f.skipped,mcqScore:f.mcqScore,subScore:f.subScore,score:f.score,pct:f.pct,pending:false};
+  try{await updateDoc(doc(db,'reviews',id),{rv,...upd});await updateDoc(doc(db,'attempts',id),upd);marking('Saved. New score: '+f.score+' ('+f.pct+'%).')}catch(e){$('#m').textContent='Could not save: '+(e.code||e.message)}}}
+async function students(msg){app.innerHTML='<div class=card>Loading…</div>';let u=[];try{u=(await getDocs(collection(db,'users'))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name)))}catch(e){}
+ app.innerHTML=`<div class=card><h3>👥 Students (${u.length})</h3>${msg?'<p class=ok>'+esc(msg)+'</p>':''}${u.map(x=>`<p>${esc(x.name)}<br><span class=tag>${esc(x.email)}</span> ${String(x.email).toLowerCase()===ADMIN_EMAIL.toLowerCase()?'':`<button class=g data-d="${esc(x.id)}">Delete</button>`}</p>`).join('')||'<p class=tag>No students.</p>'}</div><button class=g id=h>Back</button>`;
+ $('#h').onclick=admin;document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>delStudent(u.find(x=>x.id===b.dataset.d),students))}
+async function delStudent(u,after){if(!u||!confirm('Delete '+u.name+' ('+u.email+')? This erases their scores and blocks their login. It cannot be undone.'))return;
+ try{for(const col of ['attempts','reviews']){const s=await getDocs(query(collection(db,col),where('uid','==',u.id)));for(const d of s.docs)await deleteDoc(d.ref)}
+  await deleteDoc(doc(db,'users',u.id));await setDoc(doc(db,'blocked',u.id),{email:u.email,at:Date.now()});after('Deleted '+u.name+'. Their scores are gone and their login is blocked.')}
+ catch(e){after('Could not delete: '+(e.code||e.message))}}
+</script></body></html>
